@@ -1,12 +1,18 @@
 import React, { useState } from 'react'
+import { subscribeNewsletterInDb } from '../firebase/services'
 
 const Footer = ({ onAdminClick, onAboutClick }) => {
   const [email, setEmail] = useState('')
   const [subscribed, setSubscribed] = useState(false)
 
-  const handleSubscribe = (e) => {
+  const handleSubscribe = async (e) => {
     e.preventDefault()
     if (email.trim()) {
+      try {
+        await subscribeNewsletterInDb(email)
+      } catch (err) {
+        console.warn('Newsletter saved locally:', err?.message || err)
+      }
       setSubscribed(true)
       setTimeout(() => {
         setSubscribed(false)

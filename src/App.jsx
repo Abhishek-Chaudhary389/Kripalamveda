@@ -16,6 +16,20 @@ import catMoringa from './assets/cat-moringa.png'
 import catAbc from './assets/cat-abc.png'
 import prodAbc from './assets/prod-abc.jpg'
 import prodSeabuckthorn from './assets/prod-seabuckthorn.jpg'
+import { getOptimizedImageUrl } from './services/imagekit'
+import {
+  subscribeToProducts,
+  addProductToDb,
+  updateProductInDb,
+  deleteProductFromDb,
+  subscribeToOrders,
+  createOrderInDb,
+  updateOrderInDb,
+  getOrCreateUserProfile,
+  updateUserProfileInDb,
+  firebaseLogout,
+  subscribeAuthState,
+} from './firebase/services'
 import './App.css'
 
 // Default Initial Catalog
@@ -140,12 +154,23 @@ const defaultOrders = [
   { id: 'ORD-9819', customer: 'Vikram Singh', items: 'Lakadong Turmeric Curcumin x 1', amount: 1599, payment: 'Cash on Delivery', status: 'Processing', date: '24 Nov 2026, 07:15 PM' },
 ]
 
+function resolveProductImage(p) {
+  if (!p) return catMoringa
+  const remoteImg = p.customImage || (typeof p.image === 'string' && p.image.startsWith('http') ? p.image : null)
+  if (remoteImg) return getOptimizedImageUrl(remoteImg, { width: 800 })
+  if (p.id === 6 || p.imageType === 'seabuckthorn' || p.imageType === 'hero3') return prodSeabuckthorn
+  if (p.id === 2 || p.imageType === 'prod-abc') return prodAbc
+  if (p.imageType === 'abc' || p.id === 4) return catAbc
+  return catMoringa
+}
+
 function App() {
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [currentView, setCurrentView] = useState('store') // 'store' | 'admin_login' | 'admin_dashboard' | 'user_dashboard'
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false)
-  
-  // Persistent Products
+  const [firebaseUser, setFirebaseUser] = useState(null)
+
+  // Persistent Products (real-time Firebase + localStorage cache fallback)
   const [products, setProducts] = useState(() => {
     try {
       const saved = localStorage.getItem('kv_products')
@@ -157,31 +182,21 @@ function App() {
         const abcDefault = defaultProducts.find((p) => p.id === 2)
         let allList = hasId6 ? parsed : [...parsed, sbDefault]
         if (!hasId2) allList = [abcDefault, ...allList]
-        // Place ABC Powder (id: 2) and Seabuckthorn Juice (id: 6) first
         const prioritized = [
           ...allList.filter((p) => p.id === 2 || p.id === 6),
           ...allList.filter((p) => p.id !== 2 && p.id !== 6),
         ]
-        // Map images to bundles
         return prioritized.map((p) => ({
           ...p,
           variant: p.id === 2 && p.variant === '150 Grams Jar' ? '200g Tin Can' : p.variant,
-          image:
-            p.customImage ||
-            (p.id === 6 || p.imageType === 'seabuckthorn' || p.imageType === 'hero3'
-              ? prodSeabuckthorn
-              : p.id === 2 || p.imageType === 'prod-abc'
-              ? prodAbc
-              : p.imageType === 'abc' || p.id === 4
-              ? catAbc
-              : catMoringa),
+          image: p.customImage || resolveProductImage(p),
         }))
       }
     } catch {}
     return defaultProducts
   })
 
-  // Persistent Orders
+  // Persistent Orders (real-time Firebase + localStorage cache fallback)
   const [orders, setOrders] = useState(() => {
     try {
       const saved = localStorage.getItem('kv_orders')
@@ -189,6 +204,36 @@ function App() {
     } catch {}
     return defaultOrders
   })
+
+  // Real-time Firebase Subscriptions (Products, Orders, Auth)
+  useEffect(() => {
+    const unsubProducts = subscribeToProducts(
+      defaultProducts,
+      resolveProductImage,
+      (liveProducts) => setProducts(liveProducts),
+      (err) => console.warn('Firestore products listener fallback:', err?.message || err)
+    )
+
+    const unsubOrders = subscribeToOrders(
+      defaultOrders,
+      (liveOrders) => setOrders(liveOrders),
+      (err) => console.warn('Firestore orders listener fallback:', err?.message || err)
+    )
+
+    const adminEmail = import.meta.env.VITE_ADMIN_EMAIL
+    const unsubAuth = subscribeAuthState((user) => {
+      setFirebaseUser(user)
+      if (adminEmail && user?.email === adminEmail) {
+        setIsAdminLoggedIn(true)
+      }
+    })
+
+    return () => {
+      unsubProducts?.()
+      unsubOrders?.()
+      unsubAuth?.()
+    }
+  }, [])
 
   // Save changes to localStorage
   useEffect(() => {
@@ -289,45 +334,88 @@ function App() {
     setIsCheckoutOpen(true)
   }
 
-  const handleOrderSuccess = (newOrder) => {
-    // Add to global orders
-    setOrders((prev) => [newOrder, ...prev])
+  const handleOrderSuccess = async (newOrder) => {
+    const orderWithMeta = {
+      ...newOrder,
+      uid: firebaseUser?.uid || null,
+    }
 
-    // If user is logged in, also add to user's orders
+    // Optimistic update + persist to Firebase Firestore
+    setOrders((prev) => [orderWithMeta, ...prev])
+
     if (isUserLoggedIn) {
       setCurrentUser((prev) => ({
         ...prev,
-        orders: [newOrder, ...prev.orders]
+        orders: [orderWithMeta, ...prev.orders]
       }))
     }
 
-    // Clear cart
     setCartItems([])
+
+    try {
+      await createOrderInDb(orderWithMeta)
+    } catch (err) {
+      console.warn('Order saved locally (Firestore sync pending):', err?.message || err)
+    }
   }
 
-  // Admin product creation & deletion
-  const handleAddProduct = (newProduct) => {
+  // Admin product creation, editing & deletion
+  const handleAddProduct = async (newProduct) => {
     const productWithImg = {
       ...newProduct,
-      image: newProduct.customImage || (newProduct.imageType === 'abc' ? catAbc : catMoringa)
+      image: newProduct.customImage || resolveProductImage(newProduct)
     }
     setProducts((prev) => [productWithImg, ...prev])
+    try {
+      await addProductToDb(newProduct)
+    } catch (err) {
+      console.warn('Product saved locally (Firestore sync pending):', err?.message || err)
+    }
   }
 
-  const handleDeleteProduct = (productId) => {
+  const handleUpdateProduct = async (updatedProduct) => {
+    const productWithImg = {
+      ...updatedProduct,
+      image: updatedProduct.customImage || resolveProductImage(updatedProduct)
+    }
+    setProducts((prev) =>
+      prev.map((p) => (String(p.id) === String(updatedProduct.id) ? productWithImg : p))
+    )
+    setSelectedProduct((prev) =>
+      prev && String(prev.id) === String(updatedProduct.id) ? productWithImg : prev
+    )
+    try {
+      await updateProductInDb(updatedProduct)
+    } catch (err) {
+      console.warn('Product update saved locally (Firestore sync pending):', err?.message || err)
+    }
+  }
+
+  const handleDeleteProduct = async (productId) => {
     setProducts((prev) => prev.filter((p) => p.id !== productId))
+    try {
+      await deleteProductFromDb(productId)
+    } catch (err) {
+      console.warn('Product deleted locally (Firestore sync pending):', err?.message || err)
+    }
   }
 
-  const handleUpdateOrderStatus = (orderId, newStatus) => {
+  const handleUpdateOrderStatus = async (orderId, newStatus, extraUpdates = {}) => {
+    const updates = { status: newStatus, ...extraUpdates }
     setOrders((prev) =>
-      prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
+      prev.map((ord) => (ord.id === orderId ? { ...ord, ...updates } : ord))
     )
 
-    // Update inside current user orders if present
     setCurrentUser((prev) => ({
       ...prev,
-      orders: prev.orders.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord))
+      orders: prev.orders.map((ord) => (ord.id === orderId ? { ...ord, ...updates } : ord))
     }))
+
+    try {
+      await updateOrderInDb(orderId, updates)
+    } catch (err) {
+      console.warn('Order update saved locally (Firestore sync pending):', err?.message || err)
+    }
   }
 
   // Navigation handlers
@@ -384,9 +472,12 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
     setIsAdminLoggedIn(false)
     setCurrentView('store')
+    try {
+      await firebaseLogout()
+    } catch {}
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -400,25 +491,68 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleUserLoginSuccess = (userData) => {
+  const handleUserLoginSuccess = async (userData) => {
     setIsUserLoggedIn(true)
+    const matchedOrders = orders.filter(
+      (o) =>
+        (userData.rawPhone && o.phone?.replace(/\D/g, '').includes(userData.rawPhone)) ||
+        (userData.firstName && o.customer?.toLowerCase().includes(userData.firstName.toLowerCase()))
+    )
+
     setCurrentUser((prev) => ({
       ...prev,
       ...userData,
-      orders: orders.filter((o) => o.customer.toLowerCase().includes('abhishek') || o.phone?.includes(userData.rawPhone))
+      orders: matchedOrders,
     }))
     setIsUserLoginModalOpen(false)
     setCurrentView('user_dashboard')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+
+    try {
+      const dbProfile = await getOrCreateUserProfile(userData.rawPhone, userData)
+      if (dbProfile) {
+        setCurrentUser((prev) => ({
+          ...prev,
+          ...dbProfile,
+          orders: matchedOrders,
+        }))
+      }
+    } catch (err) {
+      console.warn('Firestore user profile sync skipped:', err?.message || err)
+    }
   }
 
-  const handleUserLogout = () => {
+  const handleUpdateUserProfile = async (updatedFields) => {
+    setCurrentUser((prev) => ({
+      ...prev,
+      ...updatedFields,
+    }))
+    try {
+      if (currentUser.rawPhone) {
+        await updateUserProfileInDb(currentUser.rawPhone, updatedFields)
+      }
+    } catch (err) {
+      console.warn('Firestore profile update saved locally:', err?.message || err)
+    }
+  }
+
+  const handleUserLogout = async () => {
     setIsUserLoggedIn(false)
     setCurrentView('store')
+    try {
+      await firebaseLogout()
+    } catch {}
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const totalCartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0)
+
+  const liveUserOrders = orders.filter(
+    (o) =>
+      (currentUser.rawPhone && o.phone?.replace(/\D/g, '').includes(currentUser.rawPhone)) ||
+      (currentUser.firstName && o.customer?.toLowerCase().includes(currentUser.firstName.toLowerCase())) ||
+      (firebaseUser?.uid && o.uid === firebaseUser.uid)
+  )
 
   // 1. Admin Dashboard View
   if (currentView === 'admin_dashboard') {
@@ -428,6 +562,7 @@ function App() {
         onBackToStore={handleBackToHome}
         products={products}
         onAddProduct={handleAddProduct}
+        onUpdateProduct={handleUpdateProduct}
         onDeleteProduct={handleDeleteProduct}
         orders={orders}
         onUpdateOrderStatus={handleUpdateOrderStatus}
@@ -449,9 +584,10 @@ function App() {
   if (currentView === 'user_dashboard') {
     return (
       <UserDashboard
-        user={currentUser}
+        user={{ ...currentUser, orders: liveUserOrders }}
         onLogout={handleUserLogout}
         onBackToStore={handleBackToHome}
+        onUpdateProfile={handleUpdateUserProfile}
         initialTab={userDashboardTab}
       />
     )

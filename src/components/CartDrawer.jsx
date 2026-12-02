@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { getOptimizedImageUrl } from '../services/imagekit'
 
 const CartDrawer = ({
   isOpen,
@@ -109,7 +110,7 @@ const CartDrawer = ({
               >
                 {/* Product Image */}
                 <img
-                  src={item.image}
+                  src={getOptimizedImageUrl(item.image, { width: 160 })}
                   alt={item.name}
                   className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-lg bg-stone-50 p-1 border border-stone-100 shrink-0"
                 />

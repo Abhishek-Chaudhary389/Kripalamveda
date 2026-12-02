@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 
-const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' }) => {
+const UserDashboard = ({ user, onLogout, onBackToStore, onUpdateProfile, initialTab = 'overview' }) => {
   const [activeTab, setActiveTab] = useState(initialTab) // 'overview' | 'orders' | 'address' | 'profile'
   const [isEditingProfile, setIsEditingProfile] = useState(false)
   const [showAddressModal, setShowAddressModal] = useState(false)
@@ -14,6 +14,19 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
     orders: user?.orders || [],
     addresses: user?.addresses || []
   })
+
+  // Keep user orders, profile & addresses synced with live Firestore updates
+  useEffect(() => {
+    setUserData((prev) => ({
+      ...prev,
+      firstName: user?.firstName ?? prev.firstName,
+      lastName: user?.lastName ?? prev.lastName,
+      phone: user?.phone || prev.phone,
+      email: user?.email || prev.email,
+      orders: user?.orders || [],
+      addresses: user?.addresses || prev.addresses,
+    }))
+  }, [user])
 
   // Address form state
   const [addressForm, setAddressForm] = useState({
@@ -38,6 +51,11 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
   const handleSaveProfile = (e) => {
     e?.preventDefault()
     setIsEditingProfile(false)
+    onUpdateProfile?.({
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      email: userData.email,
+    })
   }
 
   const handleAddAddress = (e) => {
@@ -47,10 +65,12 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
       id: Date.now(),
       ...addressForm
     }
+    const updatedAddresses = [...userData.addresses, newAddr]
     setUserData((prev) => ({
       ...prev,
-      addresses: [...prev.addresses, newAddr]
+      addresses: updatedAddresses
     }))
+    onUpdateProfile?.({ addresses: updatedAddresses })
     setShowAddressModal(false)
     setAddressForm({
       name: '',
@@ -241,32 +261,62 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
 
               {/* My Orders Section */}
               <div className="mb-6">
-                <h3 className="text-xs font-bold text-stone-900 mb-2">
-                  My Orders
-                </h3>
-
-                <div className="border border-stone-200/80 rounded-xl p-4 flex items-center gap-4 bg-white hover:border-stone-300 transition">
-                  {/* 3D Box Illustration */}
-                  <div className="w-16 h-16 rounded-lg bg-stone-100 flex items-center justify-center shrink-0 border border-stone-200/50">
-                    <span className="text-2xl">📦</span>
-                  </div>
-
-                  <div className="text-xs">
-                    <div className="font-semibold text-stone-900 text-sm">
-                      No Past Orders Yet
-                    </div>
-                    <div className="text-stone-500 mt-1">
-                      Start your first order to see it here.{' '}
-                      <button
-                        type="button"
-                        onClick={onBackToStore}
-                        className="text-[#0052cc] hover:underline font-semibold cursor-pointer"
-                      >
-                        Shop Now
-                      </button>
-                    </div>
-                  </div>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold text-stone-900">
+                    My Orders
+                  </h3>
+                  {userData.orders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('orders')}
+                      className="text-[11px] font-semibold text-[#0052cc] hover:underline cursor-pointer"
+                    >
+                      View All ({userData.orders.length}) ›
+                    </button>
+                  )}
                 </div>
+
+                {userData.orders.length === 0 ? (
+                  <div className="border border-stone-200/80 rounded-xl p-4 flex items-center gap-4 bg-white hover:border-stone-300 transition">
+                    <div className="w-16 h-16 rounded-lg bg-stone-100 flex items-center justify-center shrink-0 border border-stone-200/50">
+                      <span className="text-2xl">📦</span>
+                    </div>
+
+                    <div className="text-xs">
+                      <div className="font-semibold text-stone-900 text-sm">
+                        No Past Orders Yet
+                      </div>
+                      <div className="text-stone-500 mt-1">
+                        Start your first order to see it here.{' '}
+                        <button
+                          type="button"
+                          onClick={onBackToStore}
+                          className="text-[#0052cc] hover:underline font-semibold cursor-pointer"
+                        >
+                          Shop Now
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {userData.orders.slice(0, 2).map((ord, idx) => (
+                      <div key={ord.id || idx} className="border border-stone-200/90 rounded-xl p-4 bg-stone-50/40 text-xs">
+                        <div className="flex items-center justify-between font-bold text-stone-900">
+                          <span className="font-mono">Order #{ord.id}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">
+                            {ord.status}
+                          </span>
+                        </div>
+                        <p className="text-stone-600 mt-1 line-clamp-1">{ord.items}</p>
+                        <div className="flex items-center justify-between text-stone-500 mt-1.5 text-[11px]">
+                          <span>{ord.date}</span>
+                          <strong className="text-stone-900">₹{(ord.amount || ord.total || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Saved Addresses Section */}
@@ -343,12 +393,24 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
               ) : (
                 <div className="space-y-4">
                   {userData.orders.map((ord, idx) => (
-                    <div key={idx} className="border border-stone-200 rounded-lg p-4 text-xs">
-                      <div className="flex justify-between font-bold text-stone-800">
-                        <span>Order #{ord.id}</span>
-                        <span className="text-emerald-700">{ord.status}</span>
+                    <div key={ord.id || idx} className="border border-stone-200 rounded-xl p-4 text-xs bg-stone-50/40 space-y-1.5">
+                      <div className="flex justify-between items-center font-bold text-stone-900">
+                        <span className="font-mono text-sm">Order #{ord.id}</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800">
+                          ● {ord.status}
+                        </span>
                       </div>
-                      <p className="text-stone-500 mt-1">{ord.date} • Total: ₹{ord.total}</p>
+                      <p className="text-stone-700 font-medium">{ord.items}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-stone-500 pt-1">
+                        <span>{ord.date} • {ord.payment || 'Online'}</span>
+                        <strong className="text-stone-900 text-sm">Total: ₹{(ord.amount || ord.total || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      {ord.trackingNumber && (
+                        <div className="mt-2 pt-2 border-t border-stone-200/80 text-[11px] text-[#0c382b] font-semibold flex items-center gap-2">
+                          <span>🚚 {ord.trackingCourier || 'Courier'}:</span>
+                          <span className="font-mono bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">{ord.trackingNumber}</span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -401,10 +463,12 @@ const UserDashboard = ({ user, onLogout, onBackToStore, initialTab = 'overview' 
                         <button
                           type="button"
                           onClick={() => {
+                            const updatedAddresses = userData.addresses.filter((a) => a.id !== addr.id)
                             setUserData((prev) => ({
                               ...prev,
-                              addresses: prev.addresses.filter((a) => a.id !== addr.id)
+                              addresses: updatedAddresses
                             }))
+                            onUpdateProfile?.({ addresses: updatedAddresses })
                           }}
                           className="text-stone-400 hover:text-red-600 text-xs cursor-pointer"
                         >

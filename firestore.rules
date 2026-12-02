@@ -1,0 +1,51 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'admin@kripalamveda.com'
+      );
+    }
+
+    // Storefront Product Catalog
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Customer Orders
+    match /orders/{orderId} {
+      // Allow customers to place validated orders; prevent fake negative totals or arbitrary admin status spoofing
+      allow create: if request.resource.data.keys().hasAll(['id', 'customer', 'amount', 'items'])
+                    && request.resource.data.amount is number
+                    && request.resource.data.amount > 0
+                    && request.resource.data.status == 'Processing';
+      allow read: if isAdmin() || (request.auth != null && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.phone == request.auth.token.phone_number
+      ));
+      allow update, delete: if isAdmin();
+    }
+
+    // User Profiles & Saved Addresses
+    match /users/{phoneId} {
+      allow read, write: if isAdmin() || (
+        request.auth != null && (
+          request.auth.token.phone_number == ('+91' + phoneId) ||
+          request.auth.uid == phoneId
+        )
+      );
+    }
+
+    // Newsletter Subscribers
+    match /subscribers/{subId} {
+      allow create: if request.resource.data.email is string
+                    && request.resource.data.email.size() > 4
+                    && request.resource.data.email.matches('.*@.*\\..*');
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { getOptimizedImageUrl } from '../services/imagekit'
 
 const SearchModal = ({ isOpen, onClose, products = [], onSelectProduct }) => {
   const [query, setQuery] = useState('')
@@ -95,7 +96,7 @@ const SearchModal = ({ isOpen, onClose, products = [], onSelectProduct }) => {
                   className="flex items-center gap-3.5 p-2.5 rounded-xl border border-stone-100 hover:border-[#0c382b] bg-white hover:bg-[#fafaf7] transition cursor-pointer group"
                 >
                   <img
-                    src={p.image}
+                    src={getOptimizedImageUrl(p.image, { width: 160 })}
                     alt={p.name}
                     className="w-14 h-14 object-contain rounded-lg bg-stone-50 p-1 border border-stone-100 shrink-0"
                   />

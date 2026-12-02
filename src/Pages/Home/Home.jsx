@@ -5,9 +5,10 @@ import hero2Img from '../../assets/HERO2.png'
 import hero2MobileImg from '../../assets/HERO2_mobile.png'
 import hero3Img from '../../assets/HERO3.png'
 import hero3MobileImg from '../../assets/HERO3_mobile.png'
-import cardMoringa from '../../assets/card-moringa.jpg'
-import cardAbc from '../../assets/card-abc.jpg'
+import cardAbcHero from '../../assets/card-abc-hero.jpg'
+import cardSeabuckthornHero from '../../assets/card-seabuckthorn-hero.jpg'
 import Product from '../Product/Product'
+import { getOptimizedImageUrl } from '../../services/imagekit'
 
 const allSlides = [
   {
@@ -72,30 +73,34 @@ const categories = [
   {
     id: 1,
     title1: 'Ayurvedic',
-    title2: 'Tablets',
-    image: cardMoringa,
-    alt: 'Kripalam Veda Ayurvedic Tablets',
+    title2: 'Elixirs',
+    image: cardSeabuckthornHero,
+    alt: 'Kripalam Veda Himalayan Seabuckthorn Juice',
+    productId: 6,
   },
   {
     id: 2,
     title1: 'Superfood',
     title2: 'Powders',
-    image: cardAbc,
+    image: cardAbcHero,
     alt: 'Apple Beetroot Carrot Nutrition Powder',
+    productId: 2,
   },
   {
     id: 3,
     title1: 'Supplements',
     title2: '',
-    image: cardMoringa,
+    image: cardSeabuckthornHero,
     alt: 'Herbal Vitality Supplements',
+    productId: 6,
   },
   {
     id: 4,
     title1: 'Metabolic',
     title2: 'Wellness',
-    image: cardAbc,
+    image: cardAbcHero,
     alt: 'Metabolic & Detox Mix',
+    productId: 2,
   },
 ]
 
@@ -143,45 +148,106 @@ const Home = ({ onSelectProduct, products, onAddToCart }) => {
               <div className="sm:hidden w-full aspect-[682/1024] relative overflow-hidden bg-[#faf8f5]">
                 {/* 100% Full-bleed width image with optimized vertical mobile scaling */}
                 <img
-                  src={slide.mobileImage || slide.image}
+                  src={getOptimizedImageUrl(slide.mobileImage || slide.image, { width: 900 })}
                   alt={slide.alt}
                   className="w-full h-full select-none block object-cover object-top"
                 />
 
-                {/* Soft natural mobile glow behind text (only for slide 1 and 3, slide 2 has full baked asset) */}
-                {slide.id !== 2 && (
-                  <div className="absolute top-0 left-0 right-0 h-[48%] bg-gradient-to-b from-[#faf8f5]/80 via-[#faf8f5]/50 to-transparent pointer-events-none z-10" />
-                )}
+                {/* Soft natural mobile glow behind text */}
+                <div className="absolute top-0 left-0 right-0 h-[50%] bg-gradient-to-b from-[#faf8f5]/85 via-[#faf8f5]/55 to-transparent pointer-events-none z-10" />
 
                 {/* Mobile Text & Pills */}
-                <div className={`absolute inset-0 flex flex-col justify-between ${slide.id === 2 ? 'p-0' : 'pt-16 xs:pt-20 pb-6 px-4'} pointer-events-none z-20`}>
-                  <div className={`w-full text-center flex flex-col items-center pointer-events-auto ${slide.id === 2 ? 'h-full' : ''}`}>
+                <div className="absolute inset-0 flex flex-col justify-between pt-[66px] pb-3.5 px-4 pointer-events-none z-20">
+                  <div className="w-full text-center flex flex-col items-center pointer-events-auto">
                     {slide.id === 2 ? (
-                      /* --- EXACT BESPOKE DESIGN FOR SLIDE 2 (ABC POWDER) MOBILE USING NEW VERTICAL HERO ASSET --- */
-                      <div 
-                        className="w-full h-full relative cursor-pointer"
-                        onClick={() => {
-                          const fullProd = products?.find((p) => p.id === slide.productId)
-                          onSelectProduct && onSelectProduct(fullProd || { id: slide.productId || 1, name: slide.title, image: slide.image })
-                        }}
-                      >
-                        {/* Interactive overlay CTA button positioned directly over the SHOP NOW pill in the image */}
-                        <button
-                          type="button"
-                          aria-label="Shop Apple Beetroot Carrot Powder"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            const fullProd = products?.find((p) => p.id === slide.productId)
-                            onSelectProduct && onSelectProduct(fullProd || { id: slide.productId || 1, name: slide.title, image: slide.image })
-                          }}
-                          className="absolute left-1/2 -translate-x-1/2 cursor-pointer rounded-full active:scale-95 transition-transform"
+                      /* --- EXACT BESPOKE DESIGN FOR SLIDE 2 (ABC POWDER) MOBILE MATCHING SLIDE 3 QUALITY --- */
+                      <div className="relative z-10 w-full flex flex-col items-center">
+                        {/* Soft white mobile backdrop glow */}
+                        <div
+                          className="absolute -inset-3 rounded-3xl pointer-events-none -z-10"
                           style={{
-                            top: '42.5%',
-                            width: '210px',
-                            height: '50px',
-                            background: 'transparent'
+                            background: 'radial-gradient(ellipse at center, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.85) 60%, transparent 100%)',
+                            filter: 'blur(6px)'
                           }}
                         />
+
+                        <svg className="w-6 h-6 text-[#226325] mx-auto mb-0.5 drop-shadow-xs" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z" />
+                        </svg>
+
+                        <h1 className="font-serif text-[20px] font-bold text-[#0f4229] leading-tight tracking-tight">
+                          Nature’s Goodness
+                        </h1>
+
+                        <div className="mt-1">
+                          <div className="inline-block px-5 py-0.5 rounded-full bg-gradient-to-r from-[#ff8c00] via-[#f97316] to-[#ea580c] shadow-[0_3px_12px_rgba(234,88,12,0.35)]">
+                            <span className="font-serif font-bold text-white text-[16px] tracking-tight">
+                              in Every Scoop
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="w-full flex items-center justify-center gap-2 my-1.5 max-w-[280px]">
+                          <div className="h-[1px] flex-1 bg-[#0f4229]/45" />
+                          <span className="text-[10px] font-bold text-[#0f4229] whitespace-nowrap">
+                            Apple • Beetroot • Carrot Powder
+                          </span>
+                          <div className="h-[1px] flex-1 bg-[#0f4229]/45" />
+                        </div>
+
+                        {/* 3 icons with vertical dividers */}
+                        <div className="flex items-center justify-center gap-3 my-0.5">
+                          <div className="flex flex-col items-center">
+                            <div className="w-7 h-7 rounded-full border-[1.5px] border-[#166534] bg-white/85 flex items-center justify-center shadow-2xs">
+                              <svg className="w-3.5 h-3.5 text-[#166534]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                <line x1="12" y1="8" x2="12" y2="14" /><line x1="9" y1="11" x2="15" y2="11" />
+                              </svg>
+                            </div>
+                            <span className="text-[8.5px] font-bold text-[#0f4229] mt-0.5 leading-tight">Stronger<br />Immunity</span>
+                          </div>
+
+                          <div className="h-7 w-[1px] bg-[#0f4229]/25" />
+
+                          <div className="flex flex-col items-center">
+                            <div className="w-7 h-7 rounded-full border-[1.5px] border-[#166534] bg-white/85 flex items-center justify-center shadow-2xs">
+                              <svg className="w-3.5 h-3.5 text-[#166534]" viewBox="0 0 24 24" fill="currentColor">
+                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                              </svg>
+                            </div>
+                            <span className="text-[8.5px] font-bold text-[#0f4229] mt-0.5 leading-tight">More<br />Energy</span>
+                          </div>
+
+                          <div className="h-7 w-[1px] bg-[#0f4229]/25" />
+
+                          <div className="flex flex-col items-center">
+                            <div className="w-7 h-7 rounded-full border-[1.5px] border-[#166534] bg-white/85 flex items-center justify-center shadow-2xs">
+                              <svg className="w-3.5 h-3.5 text-[#166534]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M20.42 4.58a5.4 5.4 0 0 0-7.65 0l-.77.78-.77-.78a5.4 5.4 0 0 0-7.65 7.65l.78.77L12 20.66l7.65-7.66.78-.77a5.4 5.4 0 0 0 0-7.65z" />
+                                <polyline points="7 12 9 12 10.5 9 13.5 15 15 12 17 12" />
+                              </svg>
+                            </div>
+                            <span className="text-[8.5px] font-bold text-[#0f4229] mt-0.5 leading-tight">Better<br />Wellness</span>
+                          </div>
+                        </div>
+
+                        <p className="text-[10px] font-bold text-[#0f4229] mt-1">
+                          A Perfect Blend for a Healthier You
+                        </p>
+
+                        <div className="mt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const fullProd = products?.find((p) => p.id === slide.productId)
+                              onSelectProduct && onSelectProduct(fullProd || { id: slide.productId || 1, name: slide.title, image: slide.image })
+                            }}
+                            className="bg-[#0c2e17] hover:bg-[#061e0e] active:scale-[0.98] text-white text-[10px] font-bold tracking-[0.2em] uppercase px-6 py-1.5 rounded-full border border-[#20572b] shadow-md cursor-pointer transition inline-flex items-center gap-1.5"
+                          >
+                            <span>SHOP NOW</span>
+                            <span>&gt;</span>
+                          </button>
+                        </div>
                       </div>
                     ) : slide.id === 3 ? (
                       /* --- EXACT BESPOKE DESIGN FOR SLIDE 3 (SEABUCKTHORN) MOBILE MATCHING MOCKUP --- */
@@ -330,7 +396,7 @@ const Home = ({ onSelectProduct, products, onAddToCart }) => {
               {/* --- 2. DESKTOP VIEW ONLY (>= 640px): 100% Full Uncropped Original Banner --- */}
               <div className="hidden sm:block w-full relative">
                 <img
-                  src={slide.image}
+                  src={getOptimizedImageUrl(slide.image, { width: 1600 })}
                   alt={slide.alt}
                   className="w-full h-auto select-none block object-contain object-bottom"
                 />
@@ -766,11 +832,15 @@ const Home = ({ onSelectProduct, products, onAddToCart }) => {
               {categories.map((cat) => (
                 <div
                   key={cat.id}
+                  onClick={() => {
+                    const fullProd = products?.find((p) => p.id === cat.productId)
+                    onSelectProduct && onSelectProduct(fullProd || { id: cat.productId || 2, name: cat.alt, image: cat.image })
+                  }}
                   className="flex-shrink-0 w-[240px] sm:w-[265px] md:w-[285px] h-[390px] sm:h-[430px] md:h-[450px] rounded-[24px] sm:rounded-[28px] overflow-hidden relative p-5 sm:p-6 flex flex-col justify-between border border-[#e2d6c3] shadow-xs hover:shadow-xl transition-all duration-500 group cursor-pointer hover:-translate-y-2 select-none"
                 >
                   {/* Full Card Background Podium Image */}
                   <img
-                    src={cat.image}
+                    src={getOptimizedImageUrl(cat.image, { width: 700 })}
                     alt={cat.alt}
                     className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-transform duration-500 ease-out group-hover:scale-105"
                   />

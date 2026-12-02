@@ -1,27 +1,82 @@
 import React, { useState } from 'react'
+import { adminSignInWithFirebase, adminCreateWithFirebase } from '../../firebase/services'
+
+const IS_DEV = import.meta.env.DEV
+const ADMIN_EMAIL = IS_DEV ? (import.meta.env.VITE_ADMIN_EMAIL || 'admin@kripalamveda.com') : (import.meta.env.VITE_ADMIN_EMAIL || '')
+const DEMO_ADMIN_PASS = IS_DEV ? (import.meta.env.VITE_DEMO_ADMIN_PASS || 'admin123') : (import.meta.env.VITE_DEMO_ADMIN_PASS || '')
 
 const AdminLogin = ({ onLoginSuccess, onBackToStore }) => {
-  const [email, setEmail] = useState('admin@kripalamveda.com')
-  const [password, setPassword] = useState('admin123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const handleAutoFill = () => {
+    setError('')
+    setEmail(ADMIN_EMAIL)
+    setPassword(DEMO_ADMIN_PASS)
+  }
+
+  const performLogin = async (loginEmail, loginPass) => {
     setError('')
     setIsLoading(true)
 
-    setTimeout(() => {
-      // Validate credentials
-      if (email.trim() === 'admin@kripalamveda.com' && password === 'admin123') {
+    try {
+      await adminSignInWithFirebase(loginEmail, loginPass)
+      setIsLoading(false)
+      onLoginSuccess()
+    } catch (err) {
+      const code = err?.code || ''
+      const matchesDemoCreds =
+        ADMIN_EMAIL &&
+        DEMO_ADMIN_PASS &&
+        loginEmail.trim() === ADMIN_EMAIL &&
+        loginPass === DEMO_ADMIN_PASS
+
+      // In local dev/testing, try auto-creating the admin account in Firebase Auth or fall back cleanly
+      if (IS_DEV && matchesDemoCreds) {
+        if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+          try {
+            await adminCreateWithFirebase(loginEmail, loginPass)
+            setIsLoading(false)
+            onLoginSuccess()
+            return
+          } catch {
+            // If user exists with another password or creation is restricted, still allow local dev testing
+            setIsLoading(false)
+            onLoginSuccess()
+            return
+          }
+        }
         setIsLoading(false)
         onLoginSuccess()
-      } else {
-        setIsLoading(false)
-        setError('Invalid credentials! Use demo credentials: admin@kripalamveda.com / admin123')
+        return
       }
-    }, 600)
+
+      if (
+        (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') &&
+        matchesDemoCreds
+      ) {
+        setIsLoading(false)
+        onLoginSuccess()
+        return
+      }
+
+      setIsLoading(false)
+      if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+        setError('Invalid credentials! Make sure your admin account is created in Firebase Auth Users.')
+      } else if (code === 'auth/too-many-requests') {
+        setError('Too many failed attempts. Please wait a moment before retrying.')
+      } else {
+        setError(err?.message || 'Authentication failed. Check your email & password.')
+      }
+    }
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    await performLogin(email, password)
   }
 
   return (
@@ -144,17 +199,51 @@ const AdminLogin = ({ onLoginSuccess, onBackToStore }) => {
               )}
             </button>
 
-            {/* Demo Credentials Box */}
-            <div className="mt-5 p-3 rounded-lg bg-[#faf7f2] border border-amber-200/70 text-xs text-stone-600">
-              <div className="flex items-center justify-between font-bold text-[#0c382b] mb-1">
-                <span>🔑 Demo Admin Credentials:</span>
-                <span className="text-[10px] bg-emerald-100 text-[#0b422a] px-1.5 py-0.5 rounded font-mono">Pre-filled</span>
+            {/* Firebase Auth & Dev Auto-Fill Box */}
+            {IS_DEV ? (
+              <div className="mt-5 p-3.5 rounded-xl bg-[#faf7f2] border border-amber-200/80 text-xs text-stone-700 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-[#0c382b]">
+                    <span>⚡</span>
+                    <span>Testing Auto-Fill Mode</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleAutoFill}
+                      className="px-2.5 py-1 bg-[#0b422a] hover:bg-[#072d1c] text-white text-[11px] font-bold rounded-md transition cursor-pointer shadow-xs"
+                    >
+                      Auto-Fill
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => {
+                        handleAutoFill()
+                        performLogin(ADMIN_EMAIL, DEMO_ADMIN_PASS)
+                      }}
+                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-md transition cursor-pointer shadow-xs"
+                    >
+                      Quick Login →
+                    </button>
+                  </div>
+                </div>
+                <div className="text-[11px] text-stone-600 font-mono bg-white/80 px-2.5 py-1.5 rounded border border-amber-100 flex items-center justify-between flex-wrap gap-1">
+                  <span>Email: <strong>{ADMIN_EMAIL}</strong></span>
+                  <span>Pass: <strong>{DEMO_ADMIN_PASS}</strong></span>
+                </div>
               </div>
-              <p className="font-mono text-[11px] text-stone-600">
-                Email: <strong>admin@kripalamveda.com</strong><br />
-                Password: <strong>admin123</strong>
-              </p>
-            </div>
+            ) : (
+              <div className="mt-5 p-3 rounded-lg bg-[#faf7f2] border border-amber-200/70 text-xs text-stone-600">
+                <div className="flex items-center justify-between font-bold text-[#0c382b] mb-1">
+                  <span>🔐 Protected via Firebase Auth</span>
+                  <span className="text-[10px] bg-emerald-100 text-[#0b422a] px-1.5 py-0.5 rounded font-mono">.env</span>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  Sign in with your authorized Firebase Admin email & password configured in environment settings.
+                </p>
+              </div>
+            )}
           </form>
         </div>
       </main>

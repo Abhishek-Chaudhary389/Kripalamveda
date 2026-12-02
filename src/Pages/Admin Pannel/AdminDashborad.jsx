@@ -1,12 +1,16 @@
 import React, { useState } from 'react'
 import catMoringa from '../../assets/cat-moringa.png'
 import catAbc from '../../assets/cat-abc.png'
+import prodAbc from '../../assets/prod-abc.jpg'
+import prodSeabuckthorn from '../../assets/prod-seabuckthorn.jpg'
+import { uploadImageToImageKit, getOptimizedImageUrl, isImageKitUrl } from '../../services/imagekit'
 
 const AdminDashborad = ({ 
   onLogout, 
   onBackToStore, 
   products = [], 
   onAddProduct, 
+  onUpdateProduct,
   onDeleteProduct,
   orders = [], 
   onUpdateOrderStatus 
@@ -20,8 +24,9 @@ const AdminDashborad = ({
   const [trackingCourier, setTrackingCourier] = useState('Delhivery')
   const [trackingNumber, setTrackingNumber] = useState('')
 
-  // New product studio state
+  // New / Edit product studio state
   const [showAddModal, setShowAddModal] = useState(false)
+  const [editingProductId, setEditingProductId] = useState(null)
   const [previewMode, setPreviewMode] = useState('detail') // 'detail' | 'card'
   const [previewSelectedVariant, setPreviewSelectedVariant] = useState(1)
 
@@ -38,8 +43,11 @@ const AdminDashborad = ({
   const [newProdVariant2, setNewProdVariant2] = useState('Value Pack (Pack of 120)')
   const [newProdVariant2Supply, setNewProdVariant2Supply] = useState('60 days supply')
   const [newProdVariant2Price, setNewProdVariant2Price] = useState('1258')
-  const [newProdImageType, setNewProdImageType] = useState('abc') // 'moringa' | 'abc' | 'custom'
+  const [newProdImageType, setNewProdImageType] = useState('abc') // 'moringa' | 'abc' | 'prod-abc' | 'seabuckthorn' | 'custom'
   const [customImageUrl, setCustomImageUrl] = useState('')
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const [imageUploadError, setImageUploadError] = useState('')
+  const [uploadedImageKitInfo, setUploadedImageKitInfo] = useState(null)
 
   // Computed discount
   const priceNum = Number(newProdPrice) || 0
@@ -47,42 +55,142 @@ const AdminDashborad = ({
   const discountPercent = origPriceNum > priceNum ? Math.round(((origPriceNum - priceNum) / origPriceNum) * 100) : 0
 
   // Preview Image
-  const previewImage = newProdImageType === 'custom' && customImageUrl
-    ? customImageUrl
-    : newProdImageType === 'moringa'
-    ? catMoringa
-    : catAbc
+  const previewImage =
+    newProdImageType === 'custom' && customImageUrl
+      ? customImageUrl
+      : newProdImageType === 'seabuckthorn'
+      ? prodSeabuckthorn
+      : newProdImageType === 'prod-abc'
+      ? prodAbc
+      : newProdImageType === 'moringa'
+      ? catMoringa
+      : catAbc
+
+  const handleImageFileUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImageUploadError('')
+    setIsUploadingImage(true)
+    try {
+      const result = await uploadImageToImageKit(file, '/kripalam-veda/products')
+      setNewProdImageType('custom')
+      setCustomImageUrl(result.url)
+      setUploadedImageKitInfo(result)
+    } catch (err) {
+      setImageUploadError(err?.message || 'ImageKit upload failed.')
+    } finally {
+      setIsUploadingImage(false)
+      e.target.value = ''
+    }
+  }
+
+  const openAddProductModal = () => {
+    setEditingProductId(null)
+    setNewProdName('Apple Beetroot Carrot Powder - Daily Detox')
+    setNewProdCategory('Superfood Powders')
+    setNewProdBadge('New Launch')
+    setNewProdPrice('699')
+    setNewProdOriginalPrice('899')
+    setNewProdStock('100')
+    setNewProdSubtitle('Pure Ayurvedic Formulation with Bioavailable Botanicals for Maximum Absorption')
+    setNewProdDesc('Ancient Ayurvedic wisdom meets modern clinical science. Our potent cold-processed herbal formulation delivers maximum nutrition, supporting sustained daily stamina, cellular health, and complete gut & metabolic balance.')
+    setNewProdVariant('Standard Size (Pack of 60)')
+    setNewProdSupply('30 days supply')
+    setNewProdVariant2('Value Pack (Pack of 120)')
+    setNewProdVariant2Supply('60 days supply')
+    setNewProdVariant2Price('1258')
+    setNewProdImageType('abc')
+    setCustomImageUrl('')
+    setUploadedImageKitInfo(null)
+    setImageUploadError('')
+    setShowAddModal(true)
+  }
+
+  const openEditProductModal = (product) => {
+    if (!product) return
+    setEditingProductId(product.id)
+    setNewProdName(product.name || '')
+    setNewProdCategory(product.category || 'Superfood Powders')
+    setNewProdBadge(product.badge || 'New Launch')
+    setNewProdPrice(String(product.price ?? ''))
+    setNewProdOriginalPrice(String(product.originalPrice ?? ''))
+    setNewProdStock(String(product.stock ?? 50))
+    setNewProdSubtitle(product.subtitle || 'Pure Ayurvedic Formulation with Bioavailable Botanicals for Maximum Absorption')
+    setNewProdDesc(product.desc || '')
+    setNewProdVariant(product.variant || 'Standard Size (Pack of 60)')
+    setNewProdSupply(product.supply || '30 days supply')
+    setNewProdVariant2(product.variant2 || 'Value Pack (Pack of 120)')
+    setNewProdVariant2Supply(product.variant2Supply || '60 days supply')
+    setNewProdVariant2Price(String(product.variant2Price || Math.round((Number(product.price) || 0) * 1.8)))
+
+    const remoteUrl = product.customImage || (typeof product.image === 'string' && product.image.startsWith('http') ? product.image : '')
+    if (remoteUrl) {
+      setNewProdImageType('custom')
+      setCustomImageUrl(remoteUrl)
+    } else if (product.imageType === 'seabuckthorn' || product.imageType === 'hero3' || product.id === 6) {
+      setNewProdImageType('seabuckthorn')
+      setCustomImageUrl('')
+    } else if (product.imageType === 'prod-abc' || product.id === 2) {
+      setNewProdImageType('prod-abc')
+      setCustomImageUrl('')
+    } else if (product.imageType === 'abc' || product.id === 4) {
+      setNewProdImageType('abc')
+      setCustomImageUrl('')
+    } else {
+      setNewProdImageType('moringa')
+      setCustomImageUrl('')
+    }
+
+    setUploadedImageKitInfo(product.imageKitFileId ? { fileId: product.imageKitFileId, url: remoteUrl } : null)
+    setImageUploadError('')
+    setShowAddModal(true)
+  }
 
   const handleCreateProduct = (e) => {
     e?.preventDefault()
     if (!newProdName || !newProdPrice) return
 
-    const newP = {
-      id: Date.now(),
+    const resolvedCustomImg = newProdImageType === 'custom' && customImageUrl ? customImageUrl.trim() : null
+    const existingProduct = editingProductId !== null
+      ? products.find((item) => String(item.id) === String(editingProductId))
+      : null
+
+    const productPayload = {
+      ...(existingProduct || {}),
+      id: editingProductId !== null ? editingProductId : Date.now(),
       name: newProdName,
       category: newProdCategory,
-      tag: newProdBadge === 'Best Seller' ? 'Best Sellers' : 'Newly Launched',
+      tag: newProdBadge === 'Best Seller' ? 'Best Sellers' : newProdBadge === 'Value Pack' ? 'Supplements' : 'Newly Launched',
       badge: newProdBadge,
       price: priceNum,
       originalPrice: origPriceNum,
       discount: `${discountPercent}% OFF`,
-      stock: Number(newProdStock) || 50,
-      status: (Number(newProdStock) || 50) < 20 ? 'Low Stock' : 'In Stock',
+      stock: Number(newProdStock) || 0,
+      status: (Number(newProdStock) || 0) === 0 ? 'Out of Stock' : (Number(newProdStock) || 0) < 20 ? 'Low Stock' : 'In Stock',
       subtitle: newProdSubtitle,
       desc: newProdDesc,
       variant: newProdVariant,
+      supply: newProdSupply,
       variant2: newProdVariant2,
+      variant2Supply: newProdVariant2Supply,
       variant2Price: Number(newProdVariant2Price) || Math.round(priceNum * 1.8),
-      rating: 4.92,
-      reviews: 38,
+      rating: existingProduct?.rating ?? 4.92,
+      reviews: existingProduct?.reviews ?? 38,
+      alt: newProdName,
       imageType: newProdImageType,
-      customImage: customImageUrl || null
+      customImage: resolvedCustomImg,
+      imageKitFileId: resolvedCustomImg ? (uploadedImageKitInfo?.fileId || existingProduct?.imageKitFileId || null) : null
     }
 
-    if (onAddProduct) {
-      onAddProduct(newP)
+    if (editingProductId !== null && onUpdateProduct) {
+      onUpdateProduct(productPayload)
+    } else if (onAddProduct) {
+      onAddProduct(productPayload)
     }
 
+    setEditingProductId(null)
+    setUploadedImageKitInfo(null)
+    setImageUploadError('')
     setShowAddModal(false)
   }
 
@@ -250,7 +358,7 @@ const AdminDashborad = ({
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={openAddProductModal}
               className="px-4 py-1.5 bg-[#0b422a] hover:bg-[#072d1c] text-white text-xs font-bold rounded-lg shadow-sm transition cursor-pointer flex items-center gap-1.5"
             >
               <span>+</span> Add Product
@@ -260,21 +368,23 @@ const AdminDashborad = ({
 
         {/* Dashboard Body */}
         <main className="p-5 sm:p-8 space-y-6 flex-1">
-          {/* Key Metric Stat Cards */}
+          {/* Key Metric Stat Cards (Live from Firestore) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1 */}
             <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-2xs">
               <div className="flex items-center justify-between text-stone-500 text-xs">
-                <span>Total Monthly Revenue</span>
+                <span>Total Store Revenue</span>
                 <span className="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-sm">💰</span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-gray-900">₹4,85,620</span>
+                <span className="text-2xl font-bold text-gray-900">
+                  ₹{orders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0).toLocaleString('en-IN')}
+                </span>
                 <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  +18.4%
+                  Live
                 </span>
               </div>
-              <span className="text-[11px] text-stone-400 mt-1 block">vs ₹4,10,200 last month</span>
+              <span className="text-[11px] text-stone-400 mt-1 block">Synced via Firebase Firestore</span>
             </div>
 
             {/* Card 2 */}
@@ -284,27 +394,29 @@ const AdminDashborad = ({
                 <span className="p-1.5 bg-blue-50 text-blue-700 rounded-lg text-sm">🛒</span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-gray-900">1,428</span>
+                <span className="text-2xl font-bold text-gray-900">{orders.length}</span>
                 <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  +12.2%
+                  {orders.filter((o) => o.status === 'Delivered').length} Delivered
                 </span>
               </div>
-              <span className="text-[11px] text-stone-400 mt-1 block">94.8% delivery success</span>
+              <span className="text-[11px] text-stone-400 mt-1 block">
+                {orders.filter((o) => o.status === 'Processing').length} pending processing
+              </span>
             </div>
 
             {/* Card 3 */}
             <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-2xs">
               <div className="flex items-center justify-between text-stone-500 text-xs">
-                <span>Active Customers</span>
-                <span className="p-1.5 bg-purple-50 text-purple-700 rounded-lg text-sm">👥</span>
+                <span>Active Catalog SKUs</span>
+                <span className="p-1.5 bg-purple-50 text-purple-700 rounded-lg text-sm">📦</span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-gray-900">3,420</span>
+                <span className="text-2xl font-bold text-gray-900">{products.length}</span>
                 <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  +24.0%
+                  In Stock
                 </span>
               </div>
-              <span className="text-[11px] text-stone-400 mt-1 block">68% repeat purchase rate</span>
+              <span className="text-[11px] text-stone-400 mt-1 block">Live storefront inventory</span>
             </div>
 
             {/* Card 4 */}
@@ -314,12 +426,14 @@ const AdminDashborad = ({
                 <span className="p-1.5 bg-amber-50 text-amber-700 rounded-lg text-sm">⚠️</span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-amber-600">1 Product</span>
+                <span className="text-2xl font-bold text-amber-600">
+                  {products.filter((p) => (p.stock || 0) < 20).length} Products
+                </span>
                 <span className="text-xs font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
-                  Reorder soon
+                  Low Stock
                 </span>
               </div>
-              <span className="text-[11px] text-stone-400 mt-1 block">Berberine 1100mg (14 units)</span>
+              <span className="text-[11px] text-stone-400 mt-1 block">Threshold below 20 units</span>
             </div>
           </div>
 
@@ -424,7 +538,11 @@ const AdminDashborad = ({
                         <td className="px-5 py-3.5 text-right whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => setSelectedOrderDetails(order)}
+                            onClick={() => {
+                              setTrackingCourier(order.trackingCourier || 'Delhivery')
+                              setTrackingNumber(order.trackingNumber || '')
+                              setSelectedOrderDetails(order)
+                            }}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0b422a] hover:bg-[#072d1c] text-[#f3d993] hover:text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
                             title="View Full Order Details, Items & Address"
                           >
@@ -452,7 +570,7 @@ const AdminDashborad = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(true)}
+                  onClick={openAddProductModal}
                   className="px-3.5 py-1.5 bg-[#0b422a] hover:bg-[#072d1c] text-white text-xs font-bold rounded-lg cursor-pointer transition"
                 >
                   + Add New SKU
@@ -474,8 +592,12 @@ const AdminDashborad = ({
                   <tbody className="divide-y divide-stone-100">
                     {products.map((p) => (
                       <tr key={p.id} className="hover:bg-stone-50/80 transition">
-                        <td className="px-5 py-3.5 font-bold text-gray-900 flex items-center gap-2">
-                          <span>🌿</span>
+                        <td className="px-5 py-3.5 font-bold text-gray-900 flex items-center gap-2.5">
+                          <img
+                            src={getOptimizedImageUrl(p.image || catMoringa, { width: 96 })}
+                            alt={p.name}
+                            className="w-9 h-9 rounded-lg object-contain bg-stone-50 border border-stone-200 p-0.5 shrink-0"
+                          />
                           <span>{p.name}</span>
                         </td>
                         <td className="px-5 py-3.5 text-stone-500">
@@ -501,6 +623,7 @@ const AdminDashborad = ({
                         <td className="px-5 py-3.5 text-right">
                           <button
                             type="button"
+                            onClick={() => openEditProductModal(p)}
                             className="text-[#a68246] hover:underline font-bold text-xs mr-3 cursor-pointer"
                           >
                             Edit
@@ -543,7 +666,7 @@ const AdminDashborad = ({
                     Command Center ❯ Product Studio
                   </div>
                   <h2 className="font-serif font-bold text-base sm:text-lg text-white">
-                    Add Product with Real-Time Store Live Preview
+                    {editingProductId !== null ? 'Edit Product & Update Live Store' : 'Add Product with Real-Time Store Live Preview'}
                   </h2>
                 </div>
               </div>
@@ -625,6 +748,7 @@ const AdminDashborad = ({
                       className="w-full px-3 py-2 bg-[#0d261e] border border-[#1a513c] rounded-lg text-white outline-none focus:border-emerald-400"
                     >
                       <option value="Superfood Powders">Superfood Powders</option>
+                      <option value="Ayurvedic Juices">Ayurvedic Juices</option>
                       <option value="Ayurvedic Tablets">Ayurvedic Tablets</option>
                       <option value="Metabolic Health">Metabolic Health</option>
                       <option value="Immunity & Joint">Immunity & Joint</option>
@@ -693,16 +817,19 @@ const AdminDashborad = ({
                   </div>
                 </div>
 
-                {/* Image Selection */}
+                {/* Image Selection & ImageKit Upload */}
                 <div>
                   <label className="block text-[11px] font-bold text-stone-300 uppercase mb-1">
-                    Product Image
+                    Product Image (ImageKit Cloud CDN)
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setNewProdImageType('moringa')}
-                      className={`p-2 rounded-lg border text-xs font-semibold cursor-pointer transition flex items-center justify-center gap-1.5 ${
+                      onClick={() => {
+                        setNewProdImageType('moringa')
+                        setCustomImageUrl('')
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition flex items-center justify-center gap-1 ${
                         newProdImageType === 'moringa'
                           ? 'border-emerald-400 bg-[#0c382b] text-emerald-300 shadow-xs'
                           : 'border-[#1a513c] bg-[#0d261e] text-stone-400'
@@ -713,8 +840,11 @@ const AdminDashborad = ({
 
                     <button
                       type="button"
-                      onClick={() => setNewProdImageType('abc')}
-                      className={`p-2 rounded-lg border text-xs font-semibold cursor-pointer transition flex items-center justify-center gap-1.5 ${
+                      onClick={() => {
+                        setNewProdImageType('abc')
+                        setCustomImageUrl('')
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition flex items-center justify-center gap-1 ${
                         newProdImageType === 'abc'
                           ? 'border-emerald-400 bg-[#0c382b] text-emerald-300 shadow-xs'
                           : 'border-[#1a513c] bg-[#0d261e] text-stone-400'
@@ -725,26 +855,84 @@ const AdminDashborad = ({
 
                     <button
                       type="button"
+                      onClick={() => {
+                        setNewProdImageType('prod-abc')
+                        setCustomImageUrl('')
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition flex items-center justify-center gap-1 ${
+                        newProdImageType === 'prod-abc'
+                          ? 'border-emerald-400 bg-[#0c382b] text-emerald-300 shadow-xs'
+                          : 'border-[#1a513c] bg-[#0d261e] text-stone-400'
+                      }`}
+                    >
+                      <span>🥫</span> ABC Tin
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewProdImageType('seabuckthorn')
+                        setCustomImageUrl('')
+                      }}
+                      className={`p-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition flex items-center justify-center gap-1 ${
+                        newProdImageType === 'seabuckthorn'
+                          ? 'border-emerald-400 bg-[#0c382b] text-emerald-300 shadow-xs'
+                          : 'border-[#1a513c] bg-[#0d261e] text-stone-400'
+                      }`}
+                    >
+                      <span>🍊</span> Seabuck
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setNewProdImageType('custom')}
-                      className={`p-2 rounded-lg border text-xs font-semibold cursor-pointer transition flex items-center justify-center gap-1.5 ${
+                      className={`p-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition flex items-center justify-center gap-1 ${
                         newProdImageType === 'custom'
                           ? 'border-emerald-400 bg-[#0c382b] text-emerald-300 shadow-xs'
                           : 'border-[#1a513c] bg-[#0d261e] text-stone-400'
                       }`}
                     >
-                      <span>🔗</span> Custom URL
+                      <span>☁️</span> ImageKit
                     </button>
                   </div>
 
-                  {newProdImageType === 'custom' && (
-                    <input
-                      type="url"
-                      value={customImageUrl}
-                      onChange={(e) => setCustomImageUrl(e.target.value)}
-                      placeholder="Paste image web link (https://...)"
-                      className="mt-2 w-full px-3 py-2 bg-[#0d261e] border border-[#1a513c] rounded-lg text-white placeholder:text-stone-500 outline-none focus:border-emerald-400"
-                    />
-                  )}
+                  {/* Direct ImageKit File Upload Box */}
+                  <div className="mt-2.5 p-2.5 rounded-lg bg-[#0d261e] border border-dashed border-[#24684e]">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer transition shadow-xs">
+                        <span>{isUploadingImage ? '⏳' : '📤'}</span>
+                        <span>{isUploadingImage ? 'Uploading to ImageKit...' : editingProductId !== null ? 'Change Photo via ImageKit' : 'Upload Photo to ImageKit'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleImageFileUpload}
+                          disabled={isUploadingImage}
+                          className="hidden"
+                        />
+                      </label>
+                      {customImageUrl && isImageKitUrl(customImageUrl) && (
+                        <span className="text-[10px] font-mono text-emerald-300 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/30">
+                          ✓ ImageKit CDN Active
+                        </span>
+                      )}
+                    </div>
+
+                    {imageUploadError && (
+                      <p className="mt-1.5 text-[11px] text-red-400 font-medium">
+                        ⚠️ {imageUploadError}
+                      </p>
+                    )}
+
+                    {newProdImageType === 'custom' && (
+                      <input
+                        type="url"
+                        value={customImageUrl}
+                        onChange={(e) => setCustomImageUrl(e.target.value)}
+                        placeholder="ImageKit CDN URL or web link (https://ik.imagekit.io/...)"
+                        className="mt-2 w-full px-3 py-2 bg-[#071812] border border-[#1a513c] rounded-lg text-white placeholder:text-stone-500 outline-none focus:border-emerald-400 text-[11px]"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {/* Subtitle Highlight */}
@@ -862,7 +1050,7 @@ const AdminDashborad = ({
                         <div className="md:col-span-5 flex flex-col items-center">
                           <div className="w-full aspect-square rounded-2xl bg-[#f7f5ed] border border-stone-200 p-4 flex items-center justify-center relative shadow-inner">
                             <img
-                              src={previewImage}
+                              src={getOptimizedImageUrl(previewImage, { width: 700 })}
                               alt={newProdName}
                               className="max-h-full max-w-full object-contain drop-shadow-md select-none"
                             />
@@ -876,7 +1064,7 @@ const AdminDashborad = ({
                                 key={idx}
                                 className={`w-11 h-11 rounded-lg border p-1 flex items-center justify-center ${idx === 1 ? 'border-[#0b422a] bg-stone-50' : 'border-stone-200 opacity-60'}`}
                               >
-                                <img src={previewImage} alt="thumb" className="w-full h-full object-contain" />
+                                <img src={getOptimizedImageUrl(previewImage, { width: 120 })} alt="thumb" className="w-full h-full object-contain" />
                               </div>
                             ))}
                           </div>
@@ -1030,7 +1218,7 @@ const AdminDashborad = ({
                         </span>
 
                         <div className="w-full h-44 rounded-xl bg-stone-50 flex items-center justify-center p-3 my-2">
-                          <img src={previewImage} alt="preview" className="max-h-full object-contain" />
+                          <img src={getOptimizedImageUrl(previewImage, { width: 420 })} alt="preview" className="max-h-full object-contain" />
                         </div>
 
                         <div className="flex items-center gap-1 text-[11px] text-[#c59b27]">
@@ -1090,8 +1278,8 @@ const AdminDashborad = ({
                       onClick={handleCreateProduct}
                       className="px-6 py-2.5 bg-gradient-to-r from-[#0b422a] to-emerald-700 hover:from-[#072d1c] hover:to-emerald-800 text-[#f3d993] hover:text-white text-xs font-bold rounded-xl cursor-pointer transition shadow-lg flex items-center gap-2 active:scale-95"
                     >
-                      <span>🚀</span>
-                      <span>Publish Product to Live Store</span>
+                      <span>{editingProductId !== null ? '💾' : '🚀'}</span>
+                      <span>{editingProductId !== null ? 'Save Changes to Live Store' : 'Publish Product to Live Store'}</span>
                     </button>
                   </div>
                 </div>
@@ -1217,7 +1405,7 @@ const AdminDashborad = ({
                       <div key={idx} className="p-3.5 flex items-center justify-between gap-4 hover:bg-stone-50/50 transition">
                         <div className="flex items-center gap-3">
                           <img
-                            src={item.image || catMoringa}
+                            src={getOptimizedImageUrl(item.image || catMoringa, { width: 140 })}
                             alt={item.name}
                             className="w-14 h-14 object-contain rounded-lg bg-stone-50 p-1 border border-stone-200 shrink-0"
                           />
@@ -1366,10 +1554,18 @@ const AdminDashborad = ({
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedOrderDetails(null)}
+                onClick={() => {
+                  if (onUpdateOrderStatus && selectedOrderDetails) {
+                    onUpdateOrderStatus(selectedOrderDetails.id, selectedOrderDetails.status, {
+                      trackingCourier,
+                      trackingNumber: trackingNumber.trim(),
+                    })
+                  }
+                  setSelectedOrderDetails(null)
+                }}
                 className="px-5 py-2 bg-[#0c382b] hover:bg-[#124d3a] text-white text-xs font-bold rounded-lg cursor-pointer transition shadow-xs"
               >
-                Done / Close
+                Save & Close
               </button>
             </div>
 

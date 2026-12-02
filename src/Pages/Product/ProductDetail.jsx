@@ -8,6 +8,7 @@ import catMoringa from '../../assets/cat-moringa.png'
 import catAbc from '../../assets/cat-abc.png'
 import prodAbc from '../../assets/prod-abc.jpg'
 import prodSeabuckthorn from '../../assets/prod-seabuckthorn.jpg'
+import { getOptimizedImageUrl } from '../../services/imagekit'
 
 const ProductDetail = ({ product, onBack, onAddToCart }) => {
   const [selectedVariant, setSelectedVariant] = useState(1) // 1: standard, 2: double
@@ -30,10 +31,13 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
     image: catMoringa,
   }
 
-  // Determine gallery images based on product type
+  // Determine gallery images based on product type (support custom/ImageKit uploaded photos cleanly)
+  const hasRemoteCustomImg = typeof p.image === 'string' && p.image.startsWith('http')
   const isMoringa = p.name?.toLowerCase().includes('moringa') || p.id === 1 || p.id === 3
   const isSeabuckthorn = p.name?.toLowerCase().includes('seabuckthorn') || p.id === 6
-  const galleryImages = isMoringa
+  const galleryImages = hasRemoteCustomImg
+    ? [p.image]
+    : isMoringa
     ? [p.image || catMoringa, cardMoringa, hero1Img, catMoringa, cardMoringa]
     : isSeabuckthorn
     ? [p.image || prodSeabuckthorn, hero3Img, prodSeabuckthorn]
@@ -45,12 +49,10 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
   }, [p])
 
   // Calculate pricing based on selected variant
-  const currentPrice = selectedVariant === 1 ? p.price : Math.round(p.price * 1.8)
+  const variant2ComputedPrice = Number(p.variant2Price) || Math.round(p.price * 1.8)
+  const currentPrice = selectedVariant === 1 ? p.price : variant2ComputedPrice
   const originalPrice = selectedVariant === 1 ? p.originalPrice : Math.round(p.originalPrice * 2)
   const discountPercent = Math.round(((originalPrice - currentPrice) / originalPrice) * 100)
-
-  // Milestone total (price * quantity)
-  const cartTotal = currentPrice * quantity
 
   const handleAddToCart = () => {
     setAddedToCart(true)
@@ -61,7 +63,7 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
         price: currentPrice,
         originalPrice: originalPrice,
         image: galleryImages[0] || p.image,
-        variant: selectedVariant === 1 ? p.variant : 'Pack of 2 (Value Pack)',
+        variant: selectedVariant === 1 ? (p.variant || 'Standard Size') : (p.variant2 || 'Pack of 2 (Value Pack)'),
         quantity: quantity
       })
     }
@@ -131,7 +133,7 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
 
               {/* Active Product Photo */}
               <img
-                src={galleryImages[activeImgIndex]}
+                src={getOptimizedImageUrl(galleryImages[activeImgIndex], { width: 900 })}
                 alt={`${p.name} view ${activeImgIndex + 1}`}
                 className="w-full h-full object-contain select-none transition-all duration-300 group-hover:scale-105"
               />
@@ -160,7 +162,7 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
                   aria-label={`Select photo ${idx + 1}`}
                 >
                   <img
-                    src={img}
+                    src={getOptimizedImageUrl(img, { width: 180 })}
                     alt={`Thumbnail ${idx + 1}`}
                     className="w-full h-full object-contain select-none"
                   />
@@ -193,12 +195,12 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
 
             {/* Subtitle Highlight */}
             <p className="mt-2 text-sm sm:text-base font-semibold text-gray-800">
-              Pure Ayurvedic Formulation with Bioavailable Botanicals for Maximum Absorption
+              {p.subtitle || 'Pure Ayurvedic Formulation with Bioavailable Botanicals for Maximum Absorption'}
             </p>
 
             {/* Short Description */}
             <p className="mt-2.5 text-xs sm:text-sm text-stone-600 leading-relaxed">
-              Ancient Ayurvedic wisdom meets modern clinical science. Our potent cold-processed herbal formulation delivers maximum nutrition, supporting sustained daily stamina, cellular health, and complete gut & metabolic balance.
+              {p.desc || 'Ancient Ayurvedic wisdom meets modern clinical science. Our potent cold-processed herbal formulation delivers maximum nutrition, supporting sustained daily stamina, cellular health, and complete gut & metabolic balance.'}
               {readMore && (
                 <span className="block mt-2 text-stone-600">
                   Harvested sustainably from certified organic farms, third-party tested for 100% heavy metal and microbial purity. Completely free from binders, synthetic dyes, and artificial preservatives.
@@ -297,10 +299,10 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
                   </div>
                   <div>
                     <span className="font-bold text-xs sm:text-sm text-gray-900 block">
-                      Standard Size (Pack of 60)
+                      {p.variant || 'Standard Size (Pack of 60)'}
                     </span>
                     <span className="text-[10px] font-semibold bg-[#fef5e7] text-[#9c6a1e] px-2 py-0.5 rounded-xs mt-0.5 inline-block">
-                      30 days supply
+                      {p.supply || '30 days supply'}
                     </span>
                   </div>
                 </div>
@@ -333,10 +335,10 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
                   </div>
                   <div>
                     <span className="font-bold text-xs sm:text-sm text-gray-900 block">
-                      Value Pack (Pack of 120)
+                      {p.variant2 || 'Value Pack (Pack of 120)'}
                     </span>
                     <span className="text-[10px] font-semibold bg-[#fef5e7] text-[#9c6a1e] px-2 py-0.5 rounded-xs mt-0.5 inline-block">
-                      60 days supply
+                      {p.variant2Supply || '60 days supply'}
                     </span>
                   </div>
                 </div>
@@ -345,7 +347,7 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
                     ₹{Math.round(p.originalPrice * 2)}
                   </span>
                   <span className="font-bold text-sm sm:text-base text-gray-900">
-                    ₹{Math.round(p.price * 1.8)}
+                    ₹{variant2ComputedPrice}
                   </span>
                 </div>
               </div>
@@ -388,38 +390,6 @@ const ProductDetail = ({ product, onBack, onAddToCart }) => {
               >
                 Buy Now
               </button>
-
-              {/* 3. Milestone Offer Progress Bar */}
-              <div className="mt-6 p-4 rounded-xl bg-[#faf7f2] border border-amber-200/50">
-                <div className="grid grid-cols-3 gap-2 text-center text-[10px] sm:text-xs">
-                  <div>
-                    <span className="font-bold text-gray-900 block">Buy above ₹499</span>
-                    <span className="text-stone-500 text-[10px]">Free Shipping</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-gray-900 block">Buy above ₹999</span>
-                    <span className="text-stone-500 text-[10px]">2 Free Minis</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-gray-900 block">Buy above ₹1499</span>
-                    <span className="text-stone-500 text-[10px]">Extra 10% OFF</span>
-                  </div>
-                </div>
-
-                <div className="relative mt-3 pt-2">
-                  <div className="w-full h-1 bg-stone-200 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full bg-[#0b422a] transition-all duration-500"
-                      style={{ width: `${Math.min(100, (cartTotal / 1499) * 100)}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between -mt-2">
-                    <div className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] ${cartTotal >= 499 ? 'bg-[#0b422a] text-white' : 'bg-stone-300'}`}>✓</div>
-                    <div className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] ${cartTotal >= 999 ? 'bg-[#0b422a] text-white' : 'bg-stone-300'}`}>✓</div>
-                    <div className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] ${cartTotal >= 1499 ? 'bg-[#0b422a] text-white' : 'bg-stone-300'}`}>✓</div>
-                  </div>
-                </div>
-              </div>
 
               {/* 4. Shipping & Trust Highlights */}
               <div className="mt-6 pt-5 border-t border-stone-200/80 space-y-4">

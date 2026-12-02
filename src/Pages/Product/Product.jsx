@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react'
+import { getOptimizedImageUrl } from '../../services/imagekit'
 import catMoringa from '../../assets/cat-moringa.png'
 import catAbc from '../../assets/cat-abc.png'
 import prodAbc from '../../assets/prod-abc.jpg'
@@ -199,7 +200,7 @@ const Product = ({ products: externalProducts, onSelectProduct, onAddToCart }) =
                   {/* Product Image Container */}
                   <div className="w-full aspect-[4/5] sm:aspect-square flex items-center justify-center p-1.5 rounded-xl bg-gradient-to-b from-[#faf8f4] to-[#f4efe6] border border-stone-100 my-1 overflow-hidden">
                     <img
-                      src={p.image}
+                      src={getOptimizedImageUrl(p.image, { width: 520 })}
                       alt={p.alt}
                       className="w-full h-full object-contain rounded-lg select-none transition-transform duration-300 group-hover:scale-105"
                     />

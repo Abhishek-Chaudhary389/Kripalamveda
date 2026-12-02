@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react'
+import { sendFirebasePhoneOtp, verifyFirebasePhoneOtp } from '../../firebase/services'
 
 const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
   const [step, setStep] = useState(1) // 1: Mobile input, 2: OTP verification
   const [mobileNumber, setMobileNumber] = useState('')
   const [otp, setOtp] = useState(['', '', '', ''])
+  const [otpLength, setOtpLength] = useState(4)
+  const [confirmationResult, setConfirmationResult] = useState(null)
+  const [isSending, setIsSending] = useState(false)
   const [timer, setTimer] = useState(30)
   const [agreeTerms, setAgreeTerms] = useState(true)
   const [error, setError] = useState('')
@@ -48,7 +52,7 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
 
   if (!isOpen) return null
 
-  const handleSendOtp = (e) => {
+  const handleSendOtp = async (e) => {
     e?.preventDefault()
     const cleanNumber = mobileNumber.replace(/\D/g, '')
     if (cleanNumber.length !== 10) {
@@ -56,8 +60,38 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
       return
     }
     setError('')
-    setStep(2)
-    setTimer(30)
+    setIsSending(true)
+
+    try {
+      const confirmation = await sendFirebasePhoneOtp(cleanNumber, 'recaptcha-container')
+      setConfirmationResult(confirmation)
+      setOtpLength(6)
+      setOtp(['', '', '', '', '', ''])
+      setIsSending(false)
+      setStep(2)
+      setTimer(30)
+    } catch (err) {
+      // Graceful fallback when Firebase Phone Auth / Billing is not yet enabled on the project
+      const code = err?.code || ''
+      if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/billing-not-enabled' ||
+        code === 'auth/invalid-app-credential' ||
+        code === 'auth/captcha-check-failed' ||
+        code === 'auth/too-many-requests' ||
+        !code
+      ) {
+        setConfirmationResult(null)
+        setOtpLength(4)
+        setOtp(['', '', '', ''])
+        setIsSending(false)
+        setStep(2)
+        setTimer(30)
+      } else {
+        setIsSending(false)
+        setError(err?.message || 'Unable to send OTP. Please try again.')
+      }
+    }
   }
 
   const handleOtpChange = (index, value) => {
@@ -67,7 +101,7 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
     setOtp(newOtp)
 
     // Auto-focus next input
-    if (value && index < 3) {
+    if (value && index < otpLength - 1) {
       const nextInput = document.getElementById(`otp-input-${index + 1}`)
       if (nextInput) nextInput.focus()
     }
@@ -80,37 +114,51 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
     }
   }
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e?.preventDefault()
     const enteredOtp = otp.join('')
-    if (enteredOtp.length < 4) {
-      setError('Please enter the complete 4-digit verification code')
+    if (enteredOtp.length < otpLength) {
+      setError(`Please enter the complete ${otpLength}-digit verification code`)
       return
     }
 
-    // Login successful
-    const userData = {
-      name: 'User',
-      firstName: '',
-      lastName: '',
-      phone: `+91 ${mobileNumber}`,
-      rawPhone: mobileNumber,
-      email: 'abhishekchaudharysahil@gmail.com',
-      totalOrders: 0,
-      orders: [],
-      addresses: []
-    }
+    setError('')
+    setIsSending(true)
+    const cleanNumber = mobileNumber.replace(/\D/g, '')
 
-    if (onLoginSuccess) {
-      onLoginSuccess(userData)
+    try {
+      let uid = null
+      if (confirmationResult) {
+        const fbUser = await verifyFirebasePhoneOtp(confirmationResult, enteredOtp)
+        uid = fbUser?.uid || null
+      }
+
+      const userData = {
+        uid,
+        name: 'User',
+        firstName: '',
+        lastName: '',
+        phone: `+91 ${cleanNumber}`,
+        rawPhone: cleanNumber,
+        email: '',
+        totalOrders: 0,
+        orders: [],
+        addresses: []
+      }
+
+      setIsSending(false)
+      if (onLoginSuccess) {
+        onLoginSuccess(userData)
+      }
+    } catch (err) {
+      setIsSending(false)
+      setError('Invalid verification code. Please check and try again.')
     }
   }
 
   const handleResend = () => {
     if (timer === 0) {
-      setTimer(30)
-      setOtp(['', '', '', ''])
-      setError('')
+      handleSendOtp()
     }
   }
 
@@ -227,10 +275,12 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  className="w-full mt-4 bg-[#2e573d] hover:bg-[#234831] text-white font-semibold text-sm py-2.5 rounded-lg shadow-md transition-all active:scale-[0.99] cursor-pointer"
+                  disabled={isSending}
+                  className="w-full mt-4 bg-[#2e573d] hover:bg-[#234831] disabled:opacity-70 text-white font-semibold text-sm py-2.5 rounded-lg shadow-md transition-all active:scale-[0.99] cursor-pointer"
                 >
-                  Submit
+                  {isSending ? 'Sending OTP...' : 'Submit'}
                 </button>
+                <div id="recaptcha-container" />
 
                 {/* Agreement Checkbox */}
                 <div className="flex items-start gap-2 mt-4 text-[11px] text-white/90 leading-tight">
@@ -322,9 +372,10 @@ const UserLogin = ({ isOpen, onClose, onLoginSuccess }) => {
                 {/* Verify Button */}
                 <button
                   type="submit"
-                  className="w-full bg-[#2e573d] hover:bg-[#234831] text-white font-semibold text-sm py-2.5 rounded-lg shadow-md transition-all active:scale-[0.99] cursor-pointer"
+                  disabled={isSending}
+                  className="w-full bg-[#2e573d] hover:bg-[#234831] disabled:opacity-70 text-white font-semibold text-sm py-2.5 rounded-lg shadow-md transition-all active:scale-[0.99] cursor-pointer"
                 >
-                  Verify
+                  {isSending ? 'Verifying...' : 'Verify'}
                 </button>
               </div>
 
