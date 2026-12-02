@@ -63,6 +63,10 @@ const sanitizeOrderForDb = (order) => {
 }
 
 export const subscribeToProducts = (defaultProducts, resolveImage, onUpdate, onError) => {
+  if (!db) {
+    onUpdate(defaultProducts)
+    return () => {}
+  }
   const colRef = collection(db, PRODUCTS_COL)
 
   // Seed default products once if Firestore collection is empty
@@ -112,6 +116,7 @@ export const subscribeToProducts = (defaultProducts, resolveImage, onUpdate, onE
 }
 
 export const addProductToDb = async (product) => {
+  if (!db) return
   const docId = String(product.id || Date.now())
   await setDoc(doc(db, PRODUCTS_COL, docId), {
     ...sanitizeProductForDb({ ...product, id: product.id || docId }),
@@ -120,6 +125,7 @@ export const addProductToDb = async (product) => {
 }
 
 export const updateProductInDb = async (product) => {
+  if (!db) return
   const docId = String(product.id)
   if (!docId) return
   await setDoc(
@@ -130,10 +136,15 @@ export const updateProductInDb = async (product) => {
 }
 
 export const deleteProductFromDb = async (productId) => {
+  if (!db) return
   await deleteDoc(doc(db, PRODUCTS_COL, String(productId)))
 }
 
 export const subscribeToOrders = (defaultOrders, onUpdate, onError) => {
+  if (!db) {
+    onUpdate(defaultOrders)
+    return () => {}
+  }
   const q = query(collection(db, ORDERS_COL), orderBy('createdAtMs', 'desc'))
 
   return onSnapshot(
@@ -157,11 +168,13 @@ export const subscribeToOrders = (defaultOrders, onUpdate, onError) => {
 
 export const createOrderInDb = async (order) => {
   const payload = sanitizeOrderForDb(order)
+  if (!db) return payload
   await setDoc(doc(db, ORDERS_COL, String(order.id)), payload)
   return payload
 }
 
 export const updateOrderInDb = async (orderId, updates) => {
+  if (!db) return
   await updateDoc(doc(db, ORDERS_COL, String(orderId)), {
     ...updates,
     updatedAt: serverTimestamp(),
@@ -170,6 +183,16 @@ export const updateOrderInDb = async (orderId, updates) => {
 
 export const getOrCreateUserProfile = async (rawPhone, defaults = {}) => {
   const cleanPhone = String(rawPhone).replace(/\D/g, '')
+  if (!db) {
+    return {
+      firstName: defaults.firstName || '',
+      lastName: defaults.lastName || '',
+      phone: `+91 ${cleanPhone}`,
+      rawPhone: cleanPhone,
+      email: defaults.email || '',
+      addresses: defaults.addresses || [],
+    }
+  }
   const userRef = doc(db, USERS_COL, cleanPhone)
   const snap = await getDoc(userRef)
 
@@ -193,7 +216,7 @@ export const getOrCreateUserProfile = async (rawPhone, defaults = {}) => {
 
 export const updateUserProfileInDb = async (rawPhone, updates) => {
   const cleanPhone = String(rawPhone).replace(/\D/g, '')
-  if (!cleanPhone) return
+  if (!cleanPhone || !db) return
   const userRef = doc(db, USERS_COL, cleanPhone)
   await setDoc(
     userRef,
@@ -208,7 +231,7 @@ export const updateUserProfileInDb = async (rawPhone, updates) => {
 
 export const subscribeNewsletterInDb = async (email) => {
   const cleanEmail = email.trim().toLowerCase()
-  if (!cleanEmail) return
+  if (!cleanEmail || !db) return
   await addDoc(collection(db, SUBSCRIBERS_COL), {
     email: cleanEmail,
     subscribedAt: serverTimestamp(),
@@ -216,24 +239,29 @@ export const subscribeNewsletterInDb = async (email) => {
 }
 
 export const adminSignInWithFirebase = async (email, password) => {
+  if (!auth) throw { code: 'auth/configuration-not-found' }
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
   return credential.user
 }
 
 export const adminCreateWithFirebase = async (email, password) => {
+  if (!auth) throw { code: 'auth/configuration-not-found' }
   const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
   return credential.user
 }
 
 export const firebaseLogout = async () => {
+  if (!auth) return
   await signOut(auth)
 }
 
 export const subscribeAuthState = (callback) => {
+  if (!auth) return () => {}
   return onAuthStateChanged(auth, callback)
 }
 
 export const sendFirebasePhoneOtp = async (phone10Digits, containerId = 'recaptcha-container') => {
+  if (!auth) throw { code: 'auth/configuration-not-found' }
   const clean = phone10Digits.replace(/\D/g, '')
   if (typeof window !== 'undefined') {
     if (window.kvRecaptchaVerifier) {
